@@ -105,12 +105,16 @@ function originalUrl(credentials, assetId, expiry) {
 }
 
 async function destroyAsset(credentials, asset) {
-  const response = await request("Cloudinary destroy", CLOUD_API + "/" + asset.resource_type + "/destroy", {
-    method: "POST",
-    body: new URLSearchParams(signedParams(credentials, { asset_id: asset.asset_id, invalidate: "true" })),
+  if (!/^[a-f0-9]{32}$/.test(asset.asset_id)) throw new Error("Invalid Cloudinary asset ID");
+  const response = await request("Cloudinary delete by asset ID", CLOUD_API + "/resources", {
+    method: "DELETE",
+    headers: credentials.headers,
+    body: new URLSearchParams({ "asset_ids[]": asset.asset_id }),
   });
-  const { result } = await response.json();
-  if (!["ok", "not found"].includes(result)) throw new Error("Cloudinary did not confirm removal");
+  const { deleted, partial } = await response.json();
+  if (partial || !["deleted", "not_found"].includes(deleted?.[asset.asset_id])) {
+    throw new Error("Cloudinary did not confirm removal of the requested asset");
+  }
 }
 
 async function driveCredentials() {

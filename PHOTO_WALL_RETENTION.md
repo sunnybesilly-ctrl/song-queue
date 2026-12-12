@@ -4,7 +4,7 @@ Retention starts with the first upload signed by the updated Photo Wall upload f
 
 The worker downloads the original Cloudinary upload and writes it to the private Drive master folder. Firestore stores a server-only job per Cloudinary asset and version. Before accepting a copy, the worker checks its parent folder, size, SHA-256, asset and version metadata, trash state, and sharing permissions. A failed request is retried. Drive file IDs are reserved before upload so a retry after an ambiguous response reuses the same file. The worker never deletes Drive masters.
 
-After four days, cleanup rechecks the Cloudinary asset and its bytes, rechecks the private Drive copy, and requests Cloudinary deletion by asset ID with CDN invalidation. The four days start at the later of the Cloudinary creation time and the current version time. Cloudinary CDN invalidation can take time to propagate. A failed backup or recheck keeps the source in Cloudinary.
+After four days, cleanup rechecks the Cloudinary asset and its bytes, rechecks the private Drive copy, and requests Cloudinary origin deletion by asset ID. The four days start at the later of the Cloudinary creation time and the current version time. The Admin API does not request CDN invalidation. Cached copies follow Cloudinary’s expiration behavior. A failed backup or recheck keeps the source in Cloudinary.
 
 ## Deploy and validate
 
@@ -26,3 +26,5 @@ Both site repositories use Pages deployments. The 15-minute job is defined by Fi
 The repair continues to use the existing Secret Manager integration. The eligibility rule remains restricted to authenticated Photo Wall uploads with the dedicated retention tag and signed-upload ID format. Historical uploads require a separate inventory and a verified master for each asset before any cleanup. The broad `party_media` tag alone is insufficient proof of eligibility.
 
 Record Cloudinary's storage, bandwidth, and transformation metrics separately during live validation. Storage is a current snapshot. Bandwidth and transformations are rolling 30-day metrics on the Free plan. Reverting this change uses the existing Git history. Disable the delete switch before a deployment rollback if cleanup needs to pause.
+
+Production logs later showed repeated HTTP 400 responses from Cloudinary's signed Upload API destroy call. The worker now uses the Cloudinary Admin API to delete exactly one immutable asset ID with the existing server-only credentials. It still rechecks the exact private Drive master and exact source bytes before calling deletion, then queries Cloudinary again before recording completion. It makes no prefix or tag-wide deletion calls. 

@@ -110,3 +110,31 @@ test("a reported deletion with the source still present remains retryable", asyn
   await assert.rejects(fixture.run(), /still present/);
   assert.deepEqual(fixture.calls, ["folder checked", "master checked", "deleting", "destroy requested"]);
 });
+
+test("Cloudinary deletion uses Basic auth and only one immutable asset ID", async () => {
+  const credentials = { headers: { Authorization: "Basic test-value" } };
+  const module = { exports: {} };
+  let result = { deleted: { [assetId]: "deleted" }, partial: false };
+  let requests = 0;
+  vm.runInNewContext(fs.readFileSync(__dirname + "/photo-services.js", "utf8"), {
+    require, module, URLSearchParams, AbortSignal,
+    fetch: async (url, options) => {
+      requests++;
+      assert.match(url, /\/v1_1\/[^/]+\/resources$/);
+      assert.equal(options.method, "DELETE");
+      assert.equal(options.headers.Authorization, credentials.headers.Authorization);
+      assert.deepEqual([...options.body], [["asset_ids[]", assetId]]);
+      return { ok: true, json: async () => result };
+    },
+  });
+  const { destroyAsset } = module.exports;
+  await destroyAsset(credentials, asset);
+  result = { deleted: { [assetId]: "not_found" } };
+  await destroyAsset(credentials, asset);
+  result = { deleted: { ["b".repeat(32)]: "deleted" } };
+  await assert.rejects(destroyAsset(credentials, asset), /requested asset/);
+  result = { deleted: { [assetId]: "deleted" }, partial: true };
+  await assert.rejects(destroyAsset(credentials, asset), /requested asset/);
+  await assert.rejects(destroyAsset(credentials, { asset_id: "" }), /Invalid Cloudinary asset ID/);
+  assert.equal(requests, 4);
+});
