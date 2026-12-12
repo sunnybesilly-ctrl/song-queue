@@ -16,3 +16,13 @@ After four days, cleanup rechecks the Cloudinary asset and its bytes, rechecks t
 New uploads use Cloudinary authenticated delivery. The guest gallery issues time-limited preview and download links that expire at the guest pass deadline. When an event closes, the gallery closes and the server stops issuing links. Previously issued links reach their original expiry. Pre-existing public uploads are excluded from the new guest gallery and keep their existing Cloudinary delivery. Admin and projector sessions can still view them. The public reaction screen shows the uploader's name without a private media thumbnail.
 
 A Drive master contains the original **uploaded to Cloudinary**. The guest upload page can crop and resize photos before that upload. Media without the new retention tag, and files larger than 100 MiB, require separate archive handling. Oversize tagged jobs log a failure and keep their Cloudinary source.
+
+## December 2026 repair
+
+The Cloudinary lookup now sends the asset ID as the array parameter used by Cloudinary's SDK. An unexpected lookup response fails closed. After a delete request, the worker checks the same asset ID again before marking the job deleted. When Cloudinary still returns the asset or that check fails, the scheduled worker retries using the existing job and rechecks the Drive copy before any new deletion request.
+
+Both site repositories use Pages deployments. The 15-minute job is defined by Firebase Functions and runs through Cloud Scheduler, independent of the projector and personal devices. Check the deployed revision and schedule state in the `dj-photo-wall` project. For rollout, keep deletion disabled until a live photo and video each have a verified private Drive master. Check the actual folder, permissions, and checksum evidence before enabling deletion. The configured archive holds the uploaded bytes, which may differ from the guest's camera original.
+
+The repair continues to use the existing Secret Manager integration. The eligibility rule remains restricted to authenticated Photo Wall uploads with the dedicated retention tag and signed-upload ID format. Historical uploads require a separate inventory and a verified master for each asset before any cleanup. The broad `party_media` tag alone is insufficient proof of eligibility.
+
+Record Cloudinary's storage, bandwidth, and transformation metrics separately during live validation. Storage is a current snapshot. Bandwidth and transformations are rolling 30-day metrics on the Free plan. Reverting this change uses the existing Git history. Disable the delete switch before a deployment rollback if cleanup needs to pause.

@@ -72,13 +72,17 @@ function deliverySignature(tail, secret) {
 
 async function cloudAsset(credentials, assetId) {
   const query = new URLSearchParams({
-    asset_ids: assetId,
+    "asset_ids[]": assetId,
     fields: "asset_id,public_id,type,resource_type,created_at,version,bytes,format,tags",
   });
   const response = await request("Cloudinary asset lookup", CLOUD_API + "/resources/by_asset_ids?" + query,
     { headers: credentials.headers });
   const { resources } = await response.json();
-  return resources.find(resource => resource.asset_id === assetId);
+  if (!Array.isArray(resources) || resources.length > 1 ||
+      (resources.length === 1 && resources[0]?.asset_id !== assetId)) {
+    throw new Error("Cloudinary returned an unexpected asset lookup result");
+  }
+  return resources[0];
 }
 
 async function listTagged(credentials, type, cursor) {
