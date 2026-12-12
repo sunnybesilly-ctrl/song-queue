@@ -27,4 +27,6 @@ The repair continues to use the existing Secret Manager integration. The eligibi
 
 Record Cloudinary's storage, bandwidth, and transformation metrics separately during live validation. Storage is a current snapshot. Bandwidth and transformations are rolling 30-day metrics on the Free plan. Reverting this change uses the existing Git history. Disable the delete switch before a deployment rollback if cleanup needs to pause.
 
-Production logs later showed repeated HTTP 400 responses from Cloudinary's signed Upload API destroy call. The worker now uses the Cloudinary Admin API to delete exactly one immutable asset ID with the existing server-only credentials. It still rechecks the exact private Drive master and exact source bytes before calling deletion, then queries Cloudinary again before recording completion. It makes no prefix or tag-wide deletion calls. 
+Production logs later showed repeated HTTP 400 responses from Cloudinary's signed Upload API destroy call. The worker now uses the Cloudinary Admin API to delete exactly one immutable asset ID with the existing server-only credentials. It still rechecks the exact private Drive master and exact source bytes before calling deletion, then queries Cloudinary again before recording completion. It makes no prefix or tag-wide deletion calls.
+
+Cloudinary can return HTTP 400 for an absent immutable asset ID. The worker accepts that case only after the authenticated image or video lookup for the exact expected public ID confirms absence. Other errors leave the job retryable.

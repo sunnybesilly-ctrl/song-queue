@@ -70,14 +70,33 @@ function deliverySignature(tail, secret) {
   return crypto.createHash("sha1").update(tail + secret).digest("base64url").slice(0, 8);
 }
 
-async function cloudAsset(credentials, assetId) {
+async function cloudAsset(credentials, assetId, expected) {
+  if (!/^[a-f0-9]{32}$/.test(assetId)) throw new Error("Invalid Cloudinary asset ID");
   const query = new URLSearchParams({
     "asset_ids[]": assetId,
     fields: "asset_id,public_id,type,resource_type,created_at,version,bytes,format,tags",
   });
+  const options = { headers: credentials.headers };
   const response = await request("Cloudinary asset lookup", CLOUD_API + "/resources/by_asset_ids?" + query,
-    { headers: credentials.headers });
-  const { resources } = await response.json();
+    options, [400]);
+  const result = await response.json();
+  if (response.status === 400) {
+    // Cloudinary returns this error for absent asset IDs. Confirm via the exact delivery identity.
+    if (result.error?.message !== "Illegal ids given" || expected?.asset_id !== assetId ||
+        !["image", "video"].includes(expected.resource_type) || expected.type !== "authenticated" ||
+        !/^photo-wall-[0-9a-f-]+$/.test(expected.public_id)) {
+      throw new ApiError("Cloudinary asset lookup", response.status);
+    }
+    const path = "/resources/" + expected.resource_type + "/authenticated/" + encodeURIComponent(expected.public_id);
+    const detail = await request("Cloudinary public ID lookup", CLOUD_API + path, options, [404]);
+    const asset = await detail.json();
+    if (detail.status === 404 && /^resource not found/i.test(asset.error?.message || "")) return undefined;
+    if (detail.status !== 200 || asset.asset_id !== assetId) {
+      throw new Error("Cloudinary public ID lookup did not confirm the requested asset");
+    }
+    return asset;
+  }
+  const { resources } = result;
   if (!Array.isArray(resources) || resources.length > 1 ||
       (resources.length === 1 && resources[0]?.asset_id !== assetId)) {
     throw new Error("Cloudinary returned an unexpected asset lookup result");

@@ -138,3 +138,32 @@ test("Cloudinary deletion uses Basic auth and only one immutable asset ID", asyn
   await assert.rejects(destroyAsset(credentials, { asset_id: "" }), /Invalid Cloudinary asset ID/);
   assert.equal(requests, 4);
 });
+
+test("absence requires confirmation by the exact authenticated public ID", async () => {
+  const module = { exports: {} };
+  let detail = { status: 404, body: { error: { message: "Resource not found" } } };
+  let lookupError = "Illegal ids given";
+  const requests = [];
+  vm.runInNewContext(fs.readFileSync(__dirname + "/photo-services.js", "utf8"), {
+    require, module, URLSearchParams, AbortSignal,
+    fetch: async url => {
+      requests.push(new URL(url).pathname);
+      const response = url.includes("/by_asset_ids?")
+        ? { status: 400, body: { error: { message: lookupError } } } : detail;
+      return { ok: response.status === 200, status: response.status, json: async () => response.body };
+    },
+  });
+  const { cloudAsset } = module.exports;
+  assert.equal(await cloudAsset({}, assetId, asset), undefined);
+  assert.ok(requests[1].endsWith("/resources/image/authenticated/" + asset.public_id));
+
+  detail = { status: 200, body: asset };
+  assert.equal(await cloudAsset({}, assetId, asset), asset);
+  detail = { status: 200, body: { ...asset, asset_id: "b".repeat(32) } };
+  await assert.rejects(cloudAsset({}, assetId, asset), /did not confirm the requested asset/);
+
+  lookupError = "Bad request";
+  const before = requests.length;
+  await assert.rejects(cloudAsset({}, assetId, asset), /HTTP 400/);
+  assert.equal(requests.length, before + 1);
+});

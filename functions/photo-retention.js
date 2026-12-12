@@ -25,7 +25,7 @@ function sameOriginal(current, original) {
 }
 
 async function currentOriginal(cloud, asset) {
-  const current = await services.cloudAsset(cloud, asset.asset_id);
+  const current = await services.cloudAsset(cloud, asset.asset_id, asset);
   if (!current) return null;
   if (!validAsset(current, asset.resource_type) || !Array.isArray(current.tags)) {
     throw new Error("Cloudinary did not return complete source metadata");
