@@ -137,6 +137,9 @@ async function processJob(doc, cloud, drive) {
   }
   await doc.ref.update({ state: "deleting", deleteRequestedAt: Timestamp.now() });
   await services.destroyAsset(cloud, asset);
+  if (await currentOriginal(cloud, asset)) {
+    throw new Error("Cloudinary source is still present after the delete request");
+  }
   await finish(doc.ref, "deleted");
 }
 
